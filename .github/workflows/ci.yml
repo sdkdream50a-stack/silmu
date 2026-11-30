@@ -127,6 +127,10 @@ jobs:
       - name: Run system tests (headless Chrome)
         env:
           RAILS_ENV: test
+          # Chrome 158 은 capybara 3.40.0 의 reset!(Storage.clearDataForOrigin origin "*")을 거부해
+          # 모든 시험이 정리 단계에서 오류난다(teamcapybara/capybara#2865). 수정판 capybara 가 나오면 이 줄을 지운다.
+          # Selenium Manager 가 Chrome for Testing 157 과 맞는 chromedriver 를 받아 쓴다.
+          SE_BROWSER_VERSION: "157"
           DATABASE_URL: postgres://postgres:postgres@localhost:5432
         run: bin/rails db:test:prepare test:system
 
