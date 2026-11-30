@@ -124,6 +124,11 @@ jobs:
         with:
           bundler-cache: true
 
+      # Selenium Manager 가 받은 Chrome for Testing 은 /opt/google/chrome 처럼 AppArmor 프로필이 없어
+      # Ubuntu 24.04 에서 샌드박스(비특권 user namespace)를 못 만들고 바로 종료된다. 러너에서만 허용한다.
+      - name: Allow Chrome for Testing sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Run system tests (headless Chrome)
         env:
           RAILS_ENV: test
