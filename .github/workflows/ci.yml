@@ -124,9 +124,18 @@ jobs:
         with:
           bundler-cache: true
 
+      # Selenium Manager 가 받은 Chrome for Testing 은 /opt/google/chrome 처럼 AppArmor 프로필이 없어
+      # Ubuntu 24.04 에서 샌드박스(비특권 user namespace)를 못 만들고 바로 종료된다. 러너에서만 허용한다.
+      - name: Allow Chrome for Testing sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Run system tests (headless Chrome)
         env:
           RAILS_ENV: test
+          # Chrome 158 은 capybara 3.40.0 의 reset!(Storage.clearDataForOrigin origin "*")을 거부해
+          # 모든 시험이 정리 단계에서 오류난다(teamcapybara/capybara#2865). 수정판 capybara 가 나오면 이 줄을 지운다.
+          # Selenium Manager 가 Chrome for Testing 157 과 맞는 chromedriver 를 받아 쓴다.
+          SE_BROWSER_VERSION: "157"
           DATABASE_URL: postgres://postgres:postgres@localhost:5432
         run: bin/rails db:test:prepare test:system
 
