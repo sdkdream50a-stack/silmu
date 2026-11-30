@@ -18,6 +18,11 @@
 #   · topics/completion-payment-checklist regulation_content:
 #     "지연이자율(시행령 제66조) 국세기본법 시행규칙 이자율 연 8.5%" → 제68조 금고 연체이자율,
 #     검사 연장 단서 "계약서에서 정한 기간" → 행안부장관이 정하는 경우 7일 범위(제64조①)
+#   · 감사사례 audit_cases/payment-delay-no-interest (issue·detail·lesson·checkpoints·legal_basis):
+#     "한국은행 기준금리 + 2%p"·"÷365"·"약 9만원(×연 3.5%/365)"·"5일을 12일 초과"(공휴일 무시) → 제68조 계산식, 지급기한은 공휴일·토요일 제외
+#   · 감사사례 audit_cases/inspection-delayed (detail·lesson):
+#     "11일분(검사 지연 일수) × 이자율" → 지급기한 다음 날부터 지급일까지(제68조),
+#     "검사 후 5일 → 신고 후 9~10일 안에 검사" 역산 → 기산일이 다름(제64조① 통지 / 제67조① 청구)
 #
 # 근거
 #   지방계약법 시행령 제64조·제67조·제68조 [대통령령 제36853호, 2026.11.24. 시행]
@@ -48,10 +53,34 @@ module LocalContractPaymentDeadline20261130
     },
     "completion-payment-checklist" => {
       "regulation_content" => "73818bf89239ca56"
+    },
+    "audit_cases/payment-delay-no-interest" => {
+      "checkpoints" => "2245bb6c37cd6b4a",
+      "detail" => "e5e6bbdcf12cfdd7",
+      "issue" => "bf79dbfbc9c9bb13",
+      "legal_basis" => "f4faea640dc8a704",
+      "lesson" => "588311a44b2b9f23"
+    },
+    "audit_cases/inspection-delayed" => {
+      "detail" => "87c39c2938f8435a",
+      "lesson" => "c0b6a5067682a489"
     }
   }.freeze
 
+  AUDIT_CASE_PREFIX = "audit_cases/".freeze
+
   module_function
+
+  # 키가 "audit_cases/<slug>" 면 감사사례, 아니면 토픽. (Topic#audit_cases 연관과 무관 — 컬럼을 직접 쓴다)
+  def find_record(key)
+    if key.start_with?(AUDIT_CASE_PREFIX)
+      AuditCase.find_by!(slug: key.delete_prefix(AUDIT_CASE_PREFIX))
+    else
+      Topic.find_by!(slug: key)
+    end
+  end
+
+  def read_field(record, field) = record.read_attribute(field)
 
   def values(slug)
     Dir[DATA_DIR.join(slug, "*")].sort.to_h do |path|
@@ -74,13 +103,13 @@ module LocalContractPaymentDeadline20261130
   def plan
     mismatches = []
     plans = GUARDS.map do |slug, guards|
-      record = Topic.find_by!(slug: slug)
+      record = find_record(slug)
       new_values = values(slug)
       raise "#{slug}: 데이터 파일과 가드 필드가 다름" unless new_values.keys.sort == guards.keys.sort
 
       changes = {}
       guards.each do |field, guard|
-        current = record.public_send(field)
+        current = read_field(record, field)
         next if canonical(current) == canonical(new_values[field])
 
         if fingerprint(current) == guard
@@ -121,10 +150,10 @@ module LocalContractPaymentDeadline20261130
     olds = originals
     mismatches = []
     plans = GUARDS.map do |slug, guards|
-      record = Topic.find_by!(slug: slug)
+      record = find_record(slug)
       changes = {}
       guards.each_key do |field|
-        current = canonical(record.public_send(field))
+        current = canonical(read_field(record, field))
         next if current == canonical(olds.dig(slug, field))
 
         if current == canonical(values(slug)[field])

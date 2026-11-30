@@ -16,7 +16,7 @@ class LocalContractPaymentDeadlineTest < ActiveSupport::TestCase
     app/views/topics/flowcharts/_completion_payment_checklist.html.erb
   ].freeze
   SEED = "db/seeds/topic_payment.rb".freeze
-  OTHER_SEEDS = %w[db/seeds/topic_inspection.rb db/seeds/howto_steps.rb].freeze
+  OTHER_SEEDS = %w[db/seeds/topic_inspection.rb db/seeds/howto_steps.rb db/seeds/audit_cases.rb].freeze
 
   def read(path) = Rails.root.join(path).read
 
@@ -101,6 +101,29 @@ class LocalContractPaymentDeadlineTest < ActiveSupport::TestCase
     assert_includes faq["answer"], "연체이자율"
   end
 
+  test "감사사례: 기준금리·÷365·검사 지연 일수 이자 계산을 쓰지 않고 제68조 계산식을 쓴다" do
+    pay = M.values("audit_cases/payment-delay-no-interest")
+    insp = M.values("audit_cases/inspection-delayed")
+    seed = read("db/seeds/audit_cases.rb")
+    [ *pay.values, *insp.values, seed ].each do |text|
+      refute_match(%r{/ ?365}, text)
+      refute_match(/연 3\.5%/, text)
+      refute_match(/11일분 × 적용 이자율/, text)
+      refute_match(/신고 후 9~10일 이내 검사/, text)
+      refute_match(/5일\)을 12일 초과/, text)
+    end
+    assert_includes pay["lesson"], "금고의 일반자금 대출 시 적용되는 연체이자율(시행령 제68조)"
+    assert_includes pay["detail"], "공휴일·토요일 제외"
+    assert_includes pay["legal_basis"], "제68조(대가 지급 지연에 대한 이자)"
+    assert_equal 4, JSON.parse(pay["checkpoints"]).size
+    assert_includes insp["lesson"], "검사 지연 자체에 대한 이자 규정은 없지만"
+    assert_includes insp["detail"], "검사 지연 일수가 아니라"
+    escape = { "\\" => "\\\\", '"' => '\\"', "\n" => "\\n" }
+    [ *pay.except("checkpoints").values, *insp.values ].each do |v| # 시드도 같은 정정본(시드 재실행 시 되돌아가지 않게)
+      assert_includes seed, %("#{v.gsub(/[\\"\n]/) { |c| escape[c] }}")
+    end
+  end
+
   test "데이터 파일과 가드 필드가 일치한다" do
     M::GUARDS.each { |slug, g| assert_equal g.keys.sort, M.values(slug).keys.sort, slug }
   end
@@ -128,14 +151,14 @@ class LocalContractPaymentDeadlineTest < ActiveSupport::TestCase
     M::GUARDS.each { |slug, g| g.each { |f, guard| assert_equal guard, M.fingerprint(olds[slug][f]), "#{slug}.#{f} 원본≠가드" } }
     setup_topics { |slug, f, _v| olds[slug][f] }
 
-    assert M.run!(dry_run: true).sum { |p| p[:changes].size } == 9
+    assert_equal 16, M.run!(dry_run: true).sum { |p| p[:changes].size }
     assert_equal olds["payment"]["qa_content"], Topic.find_by!(slug: "payment").qa_content # dry-run 무변경
     M.run!(dry_run: false)
-    M::GUARDS.each { |slug, g| g.each_key { |f| assert_equal M.canonical(M.values(slug)[f]), M.canonical(Topic.find_by!(slug: slug)[f]) } }
+    M::GUARDS.each { |slug, g| g.each_key { |f| assert_equal M.canonical(M.values(slug)[f]), M.canonical(M.find_record(slug)[f]) } }
     assert M.run!(dry_run: false).all? { |p| p[:changes].empty? }
 
     M.rollback!(dry_run: false)
-    M::GUARDS.each { |slug, g| g.each_key { |f| assert_equal M.canonical(olds[slug][f]), M.canonical(Topic.find_by!(slug: slug)[f]) } }
+    M::GUARDS.each { |slug, g| g.each_key { |f| assert_equal M.canonical(olds[slug][f]), M.canonical(M.find_record(slug)[f]) } }
   end
 
   test "되돌리기는 정정 뒤 다른 사람이 고친 필드가 있으면 아무것도 쓰지 않는다" do
@@ -148,11 +171,15 @@ class LocalContractPaymentDeadlineTest < ActiveSupport::TestCase
   private
 
   def setup_topics
-    M::GUARDS.each_key do |slug|
-      topic = Topic.find_or_initialize_by(slug: slug)
-      topic.name ||= slug
-      M.values(slug).each { |field, v| topic[field] = yield(slug, field, v) }
-      topic.save!(validate: false)
+    M::GUARDS.each_key do |key|
+      record =
+        if key.start_with?(M::AUDIT_CASE_PREFIX)
+          AuditCase.find_or_initialize_by(slug: key.delete_prefix(M::AUDIT_CASE_PREFIX)).tap { |a| a.title ||= key }
+        else
+          Topic.find_or_initialize_by(slug: key).tap { |t| t.name ||= key }
+        end
+      M.values(key).each { |field, v| record[field] = yield(key, field, v) }
+      record.save!(validate: false)
     end
   end
 end
