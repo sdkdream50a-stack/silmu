@@ -1,4 +1,5 @@
-# 공개 콘텐츠 법령 정정 — 지방계약 검사·대가 지급 기한 (topics/payment)
+# 공개 콘텐츠 법령 정정 — 지방계약 검사·대가 지급 기한·지연이자
+#   (topics/payment · topics/inspection · topics/completion-payment-checklist)
 #
 # 무엇을 고치나 (기준일 2026-11-30, 국가법령정보센터 원문 대조)
 #   · "이행완료 통보부터 최대 19일" (qa_content Q1 · faqs 1번) 삭제
@@ -8,6 +9,15 @@
 #     → 검사 14일(제64조①)·지급 5일(제67조①)로 교체
 #   · 3일·7일 단축은 행안부 고시가 기간을 정한 때만 적용, 제2025-47호의 검사·지급 특례는
 #     2025.12.31. 종료, 제2025-72호(2026.1.1.~6.30.)에는 제64조·제67조가 없음을 명시
+#   · 지연이자(qa_content Q4 · faqs 4번): "지방재정법 시행령 이율"·"÷365" 삭제 → 제68조 계산식
+#     (지급기한 다음 날~지급일 일수 × 미지급금액 × 지정 금고 일반자금 대출 연체이자율),
+#     발생 조건은 검사 기한(제64조)이 아니라 대가 지급기한(제67조) 초과
+#   · topics/inspection (qa_content·interpretation_content·faqs·howto_steps·practical_tips):
+#     "14일 내 검사 안 하면 지연이자" → 검사 기한은 제64조, 지연이자는 제67조 지급기한 초과(제68조)
+#     기성대가 "14일 이내 지급" → 5일(제67조④), 검사 기산일 "납품일·§63" → 통지받은 날·§64①
+#   · topics/completion-payment-checklist regulation_content:
+#     "지연이자율(시행령 제66조) 국세기본법 시행규칙 이자율 연 8.5%" → 제68조 금고 연체이자율,
+#     검사 연장 단서 "계약서에서 정한 기간" → 행안부장관이 정하는 경우 7일 범위(제64조①)
 #
 # 근거
 #   지방계약법 시행령 제64조·제67조·제68조 [대통령령 제36853호, 2026.11.24. 시행]
@@ -15,8 +25,9 @@
 #   행정안전부고시 제2025-72호 제2조(제26조②·제37조①·제51조①1·2·⑤만, 2026.6.30.까지)
 #
 # 안전장치 — 20261124090000_mas_settlement_official_corrections.rb 와 같다.
-#   · 필드마다 2026-11-30 운영값 SHA256 앞 16자리 가드. 다르면 아무것도 쓰지 않고 실패.
+#   · 필드마다 2026-11-30 운영값 SHA256 앞 16자리 가드(운영 읽기로 산출). 다르면 아무것도 쓰지 않고 실패.
 #   · 이미 새 값이면 건너뜀(멱등). DRY_RUN=1 이면 출력만.
+#   · 되돌리기: rollback! (정정본 그대로인 필드만 원본 복원, DRY_RUN 지원)
 require "digest"
 
 module LocalContractPaymentDeadline20261130
@@ -27,6 +38,16 @@ module LocalContractPaymentDeadline20261130
       "commentary" => "29a960ade7f6e1e6",
       "faqs" => "6537853bb3253e7f",
       "qa_content" => "d93a55b761b14a44"
+    },
+    "inspection" => {
+      "faqs" => "bf858f0553f8600d",
+      "howto_steps" => "3c2f29540bece44e",
+      "interpretation_content" => "f01cc10d91cac498",
+      "practical_tips" => "999da5a066f3f445",
+      "qa_content" => "f95d17ba2b205219"
+    },
+    "completion-payment-checklist" => {
+      "regulation_content" => "73818bf89239ca56"
     }
   }.freeze
 
@@ -87,6 +108,39 @@ module LocalContractPaymentDeadline20261130
     Topic.transaction do
       plans.each { |p| p[:record].update!(p[:changes]) if p[:changes].any? }
     end
+    plans
+  end
+
+  # 되돌리기 — 정정본 그대로인 필드만 2026-11-30 운영 원본(_rollback/originals.json)으로 복원.
+  #   그 사이 다른 사람이 고친 필드가 있으면 아무것도 쓰지 않고 실패한다.
+  def originals
+    JSON.parse(File.read(DATA_DIR.join("_rollback/originals.json"), encoding: "UTF-8"))
+  end
+
+  def rollback!(dry_run: ENV["DRY_RUN"].present?)
+    olds = originals
+    mismatches = []
+    plans = GUARDS.map do |slug, guards|
+      record = Topic.find_by!(slug: slug)
+      changes = {}
+      guards.each_key do |field|
+        current = canonical(record.public_send(field))
+        next if current == canonical(olds.dig(slug, field))
+
+        if current == canonical(values(slug)[field])
+          changes[field] = olds.dig(slug, field)
+        else
+          mismatches << "#{slug}.#{field}"
+        end
+      end
+      { record: record, label: slug, changes: changes }
+    end
+    raise "정정 뒤 다른 변경이 있어 되돌리기 중단 — 아무것도 쓰지 않음: #{mismatches.join(', ')}" if mismatches.any?
+
+    plans.each { |p| puts "[#{dry_run ? 'dry-run' : 'rollback'}] #{p[:label]}: #{p[:changes].keys.join(', ').presence || '이미 원본'}" }
+    return plans if dry_run
+
+    Topic.transaction { plans.each { |p| p[:record].update!(p[:changes]) if p[:changes].any? } }
     plans
   end
 end
