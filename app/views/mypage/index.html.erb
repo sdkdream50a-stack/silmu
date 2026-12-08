@@ -131,6 +131,23 @@
               <span class="material-symbols-outlined">lock</span>
               비밀번호 변경
             <% end %>
+
+            <%# 이메일 가입 회원이 네이버 로그인을 쓰려면 여기서 직접 연결한다 — 같은 이메일이라고 자동 연결하지 않는다
+                (app/controllers/users/omniauth_callbacks_controller.rb). OmniAuth 2 는 시작을 POST 로만 받는다. %>
+            <% if current_user.provider == "naver" %>
+              <div class="flex items-center gap-3 px-4 py-3 text-slate-600">
+                <span class="material-symbols-outlined">check_circle</span>
+                네이버 계정 연결됨
+              </div>
+            <% elsif current_user.provider.blank? %>
+              <%= button_to user_naver_omniauth_authorize_path,
+                  form: { data: { turbo: false } },
+                  form_class: "w-full",
+                  class: "flex items-center gap-3 px-4 py-3 text-slate-600 hover:bg-surface-100 rounded-xl transition-colors w-full text-left cursor-pointer" do %>
+                <span class="material-symbols-outlined">link</span>
+                네이버 계정 연결
+              <% end %>
+            <% end %>
           <% end %>
 
           <%= link_to about_path, class: "flex items-center gap-3 px-4 py-3 text-slate-600 hover:bg-surface-100 rounded-xl transition-colors" do %>
