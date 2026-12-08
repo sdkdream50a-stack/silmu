@@ -11,6 +11,7 @@ require "test_helper"
 # 이 테스트는 «접근성 점수» 같은 것을 재지 않는다. 구체적으로 무엇이 없었는지만 본다.
 class ToolAccessibilityTest < ActionDispatch::IntegrationTest
   CHIP_CLASSES = %w[scope-option type-option type-sub-option special-option].freeze
+  CHIP_COUNT = 23
 
   test "계약방식 선택 칩이 키보드로 조작 가능한 button 이다" do
     get contract_method_url
@@ -23,8 +24,9 @@ class ToolAccessibilityTest < ActionDispatch::IntegrationTest
       assert_equal 0, leftover, "#{cls} 칩 #{leftover}개가 아직 span/div 다 — 키보드로 못 누른다"
     end
 
-    buttons = body.scan(/<button type="button" class="(?:#{CHIP_CLASSES.join('|')})"/).size
-    assert_equal 21, buttons, "칩 button 이 21개가 아니다(현재 #{buttons}) — 변환에서 빠진 것이 있다"
+    # 21개 + 동일업체 1인 견적 누계 확인용 기관 구분 칩 2개(시·군·구, 세종·제주 / 시·도) — 2026-12-08 예규 제395호 체결제한
+    buttons = body.scan(/<button type="button" class="(?:#{CHIP_CLASSES.join('|')})(?: level-option)?"/).size
+    assert_equal CHIP_COUNT, buttons, "칩 button 이 #{CHIP_COUNT}개가 아니다(현재 #{buttons}) — 변환에서 빠진 것이 있다"
   end
 
   test "칩이 선택 상태를 보조기기에 전달한다" do
@@ -32,8 +34,8 @@ class ToolAccessibilityTest < ActionDispatch::IntegrationTest
     body = response.body
 
     # 초기 상태는 전부 눌리지 않음
-    assert_equal 21, body.scan(/aria-pressed="false"/).size,
-                 "aria-pressed 초기값이 21개가 아니다"
+    assert_equal CHIP_COUNT, body.scan(/aria-pressed="false"/).size,
+                 "aria-pressed 초기값이 #{CHIP_COUNT}개가 아니다"
     # 클래스 변화를 따라가는 동기화가 실려 있는가(함수마다 손으로 넣으면 빠뜨린다)
     assert body.include?("MutationObserver"),
            "선택 상태 동기화가 없다 — 클래스만 바뀌고 낭독은 그대로다"

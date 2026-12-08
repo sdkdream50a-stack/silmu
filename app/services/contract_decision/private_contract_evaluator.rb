@@ -18,20 +18,23 @@ module ContractDecision
     Result = Struct.new(
       :state, :headline, :quotation, :matched_rule, :legal_basis,
       :conditions, :unresolved_factors, :next_actions, :input, :other_grounds,
+      :cumulative_limit,
       keyword_init: true
     ) do
       def to_h
         { state: state, headline: headline, quotation: quotation,
           matched_rule: matched_rule, legal_basis: legal_basis,
           conditions: conditions, unresolved_factors: unresolved_factors,
-          next_actions: next_actions, input: input, other_grounds: other_grounds }
+          next_actions: next_actions, input: input, other_grounds: other_grounds,
+          cumulative_limit: cumulative_limit }
       end
     end
 
     def self.call(**kwargs) = new(**kwargs).call
 
     def initialize(agency_scope:, contract_type:, estimated_price:, counterparty_type: nil,
-                   special_field: false, vulnerable_ratio_met: nil, rules: RuleSet.current)
+                   special_field: false, vulnerable_ratio_met: nil,
+                   local_level: nil, prior_count: nil, prior_amount: nil, rules: RuleSet.current)
       @rules             = rules
       @agency_scope      = agency_scope.presence&.to_s
       @contract_type     = contract_type.presence&.to_s
@@ -39,6 +42,10 @@ module ContractDecision
       @counterparty      = counterparty_type.presence&.to_s || "UNKNOWN"
       @special_field     = ActiveModel::Type::Boolean.new.cast(special_field) || false
       @vulnerable_met    = vulnerable_ratio_met.nil? ? nil : ActiveModel::Type::Boolean.new.cast(vulnerable_ratio_met)
+      # 1인 견적 동일업체 누계(예규 제5장 제3절 2. 다.) — 사용자가 계약대장에서 확인해 넣는 값. 없으면 결론을 미룬다.
+      @local_level       = local_level.presence&.to_s
+      @prior_count       = prior_count
+      @prior_amount      = prior_amount
       @unresolved        = []
     end
 
@@ -81,7 +88,7 @@ module ContractDecision
         conditions: [],
         unresolved_factors: [ { factor: "AGENCY_SCOPE", detail: scope["out_of_scope_reason"] } ],
         next_actions: [ "해당 기관에 적용되는 계약법령과 내부 계약규정을 확인하세요." ],
-        input: input_snapshot, other_grounds: []
+        input: input_snapshot, other_grounds: [], cumulative_limit: nil
       )
     end
 
@@ -178,19 +185,30 @@ module ContractDecision
 
       state = "POSSIBLE" if state == "POSSIBLE_WITH_CONDITIONS" && conditions.empty? && @unresolved.empty?
 
+      quotation = QuotationRequirement.call(
+        rules: rules, contract_type: @contract_type, price: price,
+        counterparty: counterparty, vulnerable_ratio_met: @vulnerable_met
+      )
+      # 수의계약 사유(제25조)는 그대로 두고, 견적 요건(1인/2인)만 동일업체 누계로 다시 본다.
+      limit = SingleQuoteCumulativeLimit.call(
+        rules: rules, agency_scope: @agency_scope, contract_type: @contract_type, price: price,
+        quotation: quotation, local_level: @local_level, prior_count: @prior_count, prior_amount: @prior_amount
+      )
+      quotation = SingleQuoteCumulativeLimit.adjust_quotation(
+        quotation, limit, rules: rules, contract_type: @contract_type, price: price
+      )
+
       Result.new(
         state: state,
         headline: headline_for(state, rule),
-        quotation: QuotationRequirement.call(
-          rules: rules, contract_type: @contract_type, price: price,
-          counterparty: counterparty, vulnerable_ratio_met: @vulnerable_met
-        ),
+        quotation: quotation,
         matched_rule: rule.slice("rule_id", "source_locator", "outcome"),
         legal_basis: [ rules.citation(rule["authority_source"], rule["source_locator"], quote: rule["quote"]) ],
         conditions: conditions,
         unresolved_factors: @unresolved,
         next_actions: next_actions_for(state),
-        input: input_snapshot, other_grounds: other_grounds
+        input: input_snapshot, other_grounds: other_grounds,
+        cumulative_limit: limit&.to_h
       )
     end
 
@@ -211,7 +229,7 @@ module ContractDecision
           "경쟁입찰 절차를 검토하세요.",
           "다만 금액 외 수의계약 사유(긴급·경쟁불가·재공고 유찰 등)에 해당할 수 있습니다 — 아래 목록을 확인하고 담당자 검토를 받으세요."
         ],
-        input: input_snapshot, other_grounds: other_grounds
+        input: input_snapshot, other_grounds: other_grounds, cumulative_limit: nil
       )
     end
 
@@ -222,7 +240,7 @@ module ContractDecision
         quotation: nil, matched_rule: nil, legal_basis: [], conditions: [],
         unresolved_factors: factors,
         next_actions: factors.map { |f| f[:detail] },
-        input: input_snapshot, other_grounds: []
+        input: input_snapshot, other_grounds: [], cumulative_limit: nil
       )
     end
 
@@ -253,7 +271,8 @@ module ContractDecision
     def input_snapshot
       { agency_scope: @agency_scope, contract_type: @contract_type,
         estimated_price: price, counterparty_type: counterparty,
-        special_field: @special_field, vulnerable_ratio_met: @vulnerable_met }
+        special_field: @special_field, vulnerable_ratio_met: @vulnerable_met,
+        local_level: @local_level, prior_count: @prior_count, prior_amount: @prior_amount }
     end
 
     def number(n) = n.to_s.reverse.gsub(/(\d{3})(?=\d)/, '\\1,').reverse

@@ -3,6 +3,7 @@
 # 2026-09-28 비도구 콘텐츠 감사 P0 — private-contract-limit-guide 법령 대조 후 검증 슬롯 채움.
 # 배치8(2026-06-09)에서 «연간 누계 5천만» framing 때문에 보류했던 가이드. 본문을 건별 추정가격 기준으로 정정한 뒤
 # (db/seeds/guides.rb · db/content_migrations/20260928230000_nontool_legal_content_fixes.rb) 검증일을 기록한다.
+# 2026-12-08: 예규 제395호 1인 견적 체결제한 반영으로 zz_guide_verification_2026_12_08_private_contract_limit.rb 가 이 값을 덮어쓴다.
 # verification_source ≤200, verification_method ≤32 가드는 배치8과 같다.
 
 slug = "private-contract-limit-guide"
