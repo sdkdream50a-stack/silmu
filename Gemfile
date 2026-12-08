@@ -41,7 +41,10 @@ gem "kamal", require: false
 gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 1.2"
+gem "image_processing", "~> 2.0", ">= 2.0.3"
+# image_processing 2.0 부터 ruby-vips 는 직접 적어야 한다(Active Storage 기본 변환기 :vips, Dockerfile 의 libvips).
+# 1.x 때처럼 이미지 변환 시에만 불러온다 — 부팅 때 불러오면 libvips 없는 환경에서 앱이 켜지지 않는다.
+gem "ruby-vips", require: false
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
