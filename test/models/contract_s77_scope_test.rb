@@ -228,8 +228,15 @@ class ContractS77ScopeTest < ActiveSupport::TestCase
   end
 
   # ── §14 R2 core 동결 ────────────────────────────────────────
+  # 기준 커밋: 93c4fd0 → 7f9b180521(2026-12-08, 1인 견적 동일업체 체결제한 — 예규 제395호 제5장 제3절 2. 다.).
+  # 그 커밋에서 엔진·규칙집을 의도적으로 바꿨고, 그 뒤로는 다시 동결한다.
+  R2_BASE = "7f9b180521"
+
   test "R2 판단 엔진·규칙집은 이번 정정으로 바뀌지 않았다" do
-    diff = `git -C #{Rails.root} diff --name-only 93c4fd0 -- app/services/contract_decision config/contract_decision_rules.yml`
+    # 기준 커밋이 없으면(얕은 clone 등) git diff 가 빈 출력으로 통과해 버리므로 먼저 확인한다.
+    assert system("git", "-C", Rails.root.to_s, "cat-file", "-e", "#{R2_BASE}^{commit}", err: File::NULL),
+           "기준 커밋 #{R2_BASE} 이 없다 — fetch-depth: 0 으로 받아야 동결을 잴 수 있다"
+    diff = `git -C #{Rails.root} diff --name-only #{R2_BASE} -- app/services/contract_decision config/contract_decision_rules.yml`
     assert_equal "", diff.strip, "R2 core 가 변경됐다:\n#{diff}"
 
     # contract_thresholds.yml 은 b262a18(2026-09-17 전수감사 P0)에서 lowest_bid_rates(낙찰하한율 안내표)만
