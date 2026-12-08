@@ -115,6 +115,53 @@ class ContractDecision::SingleQuoteCumulativeLimitTest < ActiveSupport::TestCase
     assert_equal "WITHIN_LIMIT", limit(sido)[:status]
   end
 
+  test "UPPER_BOUND: 시·도는 7회·3억원까지 한도 이내, 8회 또는 3억원+1원이면 초과" do
+    within = call(estimated_price: 5_000_000, local_level: "SIDO", prior_count: 6, prior_amount: 295_000_000)
+    assert_equal [ 7, 300_000_000 ], [ limit(within)[:projected_count], limit(within)[:projected_amount] ]
+    assert_equal "WITHIN_LIMIT", limit(within)[:status]
+
+    count_over = call(estimated_price: 5_000_000, local_level: "SIDO", prior_count: 7, prior_amount: 0)
+    assert_equal 8, limit(count_over)[:projected_count]
+    assert_equal [ "COUNT" ], limit(count_over)[:exceeded]
+
+    amount_over = call(estimated_price: 5_000_000, local_level: "SIDO", prior_count: 0, prior_amount: 295_000_001)
+    assert_equal 300_000_001, limit(amount_over)[:projected_amount]
+    assert_equal [ "AMOUNT" ], limit(amount_over)[:exceeded]
+    assert_equal "TWO_OR_MORE", amount_over.quotation.requirement
+  end
+
+  # ── 원문 미명시: 추정가격 vs 계약금액 — 한도 이내/금액 초과 결론에 함께 적는다 ──
+  test "NORMAL: 한도 이내·금액 초과 결론에는 «추정가격으로 더함 · 예규 미명시» 단서를 붙인다" do
+    within = call(estimated_price: 5_000_000, local_level: "SIGUNGU", prior_count: 1, prior_amount: 1_000_000)
+    assert_includes limit(within)[:headline], "추정가격으로 더했습니다"
+    assert_includes limit(within)[:headline], "추정가격·계약금액 중 무엇으로 셀지 정하지 않았"
+    amount_over = call(estimated_price: 4_999_999, local_level: "SIGUNGU", prior_count: 5, prior_amount: 196_000_000)
+    assert_includes limit(amount_over)[:headline], "추정가격으로 더했습니다"
+    count_over = call(estimated_price: 5_000_000, local_level: "SIGUNGU", prior_count: 5, prior_amount: 0)
+    refute_includes limit(count_over)[:headline], "추정가격으로 더했습니다", "건수만 넘으면 금액 기준과 무관"
+  end
+
+  test "NORMAL: 한도 초과 시 «2인 이상 견적으로 바꾸라»고 지시하지 않고, 그 계약의 누계 포함 여부가 미명시임을 알린다" do
+    r = call(estimated_price: 5_000_000, local_level: "SIGUNGU", prior_count: 5, prior_amount: 0)
+    actions = limit(r)[:next_actions].join("\n")
+    assert_includes actions, "계약심의위원회 심의"
+    assert_includes actions, "2인 이상 견적으로 맺은 계약을 이 누계에 넣는지는 예규에 적혀 있지 않습니다"
+    refute_match(/바꾸세요|진행하세요/, actions)
+    notes = limit(r)[:notes].join("\n")
+    assert_includes notes, "적용 제외 계약(시행규칙 제33조 해당 등)을 누계에 넣는지 예규에 적혀 있지 않습니다"
+    refute_includes notes, "신용카드", "시행규칙 제33조 각 호를 원문 확인 없이 나열하지 않는다"
+  end
+
+  # ── 적용 범위: 금액 외 사유(시행령 제30조제1항제1호)의 1인 견적에는 걸지 않는다 ──
+  test "EDGE: 시행령 제30조제1항제1호(금액 외 사유) 1인 견적에는 누계 제한을 붙이지 않는다" do
+    rules = ContractDecision::RuleSet.current
+    q = ContractDecision::QuotationRequirement::Result.new(
+      requirement: "SINGLE_ALLOWED", label: "1인 견적", legal_basis: [], conditions: [], notes: [], rule_id: "D30-1-1"
+    )
+    assert_nil L.call(rules: rules, agency_scope: "LOCAL_GOVERNMENT", contract_type: "goods", price: 10_000_000,
+                      quotation: q, local_level: "SIGUNGU", prior_count: 9, prior_amount: 900_000_000)
+  end
+
   # ── 기관 단위 구분 ───────────────────────────────────────────────
   test "NORMAL: 기관 단위(본청·소속·하부·의회사무기구) 구분과 공사·물품·용역 합산을 안내한다" do
     notes = limit(call(estimated_price: 10_000_000))[:notes].join("\n")

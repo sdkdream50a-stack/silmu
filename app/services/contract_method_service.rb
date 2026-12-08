@@ -71,7 +71,7 @@ class ContractMethodService
           # 특례기업은 5천만원까지 1인 수의계약 가능
           threshold = threshold.merge(
             method_detail: "1인 견적 수의계약 (특례)",
-            note: "#{special_info[:name]} 특례 적용 (#{format_currency(special_info[:threshold])}원 이하 1인 수의 가능)",
+            note: "#{special_info[:name]} 특례 적용 (#{format_currency(special_info[:threshold])}원 이하 1인 견적 가능 금액)",
             special_applied: true
           )
         elsif price > special_info[:threshold] && price <= 100_000_000 && [ :goods, :service ].include?(type_sym)
@@ -241,7 +241,7 @@ class ContractMethodService
       case limit[:status]
       when "EXCEEDS_LIMIT"
         [ { level: "warning", title: "동일업체 1인 견적 수의계약 누계 한도 초과",
-            message: "이번 계약을 더하면 같은 업체와의 1인 견적 수의계약 누계 한도를 넘습니다. 계약심의위원회 심의로 예외를 허용받지 않았다면 2인 이상 견적으로 진행하세요.", link: nil } ]
+            message: "이번 계약을 더하면 같은 업체와의 1인 견적 수의계약 누계 한도를 넘습니다. 계약심의위원회 심의로 예외를 허용받지 않으면 이 업체와는 1인 견적으로 계약할 수 없습니다(2인 이상 견적이 원칙).", link: nil } ]
       when "UNVERIFIED"
         [ { level: "warning", title: "동일업체 1인 견적 누계 확인 필요",
             message: "같은 회계연도·같은 기관 단위에서 이 업체와 이미 맺은 1인 견적 수의계약 건수·금액을 확인하기 전에는 1인 견적을 확정하지 마세요.", link: nil } ]

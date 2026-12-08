@@ -14,6 +14,8 @@ module ContractDecision
   class SingleQuoteCumulativeLimit
     STATUSES = %w[EXCLUDED DELEGATED_TO_EDUCATION UNVERIFIED WITHIN_LIMIT EXCEEDS_LIMIT].freeze
     PENDING_LABEL = "개별 금액 요건 충족 · 동일업체 누적 횟수·금액 확인 필요"
+    # 이번 계약은 추정가격으로 더한다. 예규는 제한금액을 무엇으로 셀지 정하지 않았다(원문 미명시).
+    AMOUNT_BASIS_CAVEAT = "이번 계약 금액은 추정가격으로 더했습니다 — 예규는 제한금액을 추정가격·계약금액 중 무엇으로 셀지 정하지 않았으니, 한도에 가까우면 소속 기관 기준을 확인하세요."
 
     Result = Struct.new(
       :status, :headline, :level, :counts_toward_count, :prior_count, :prior_amount,
@@ -187,12 +189,13 @@ module ContractDecision
         limits = level ? "#{level[:label]} 한도 #{level[:max_count]}회·#{won(level[:max_amount])} 이하" : level_limits
         "#{PENDING_LABEL} — 같은 회계연도·같은 업체·같은 기관 단위 누계가 #{limits}여야 1인 견적으로 할 수 있습니다. #{count_part}."
       when "WITHIN_LIMIT"
-        "입력한 누계로는 한도 이내입니다 — 이번 계약 포함 #{projected_count}회·#{won(projected_amount)} (#{level[:label]} 한도 #{level[:max_count]}회·#{won(level[:max_amount])} 이하). #{count_part}."
+        "입력한 누계로는 한도 이내입니다 — 이번 계약 포함 #{projected_count}회·#{won(projected_amount)} (#{level[:label]} 한도 #{level[:max_count]}회·#{won(level[:max_amount])} 이하). #{count_part}. #{AMOUNT_BASIS_CAVEAT}"
       when "EXCEEDS_LIMIT"
         parts = []
         parts << "건수 #{projected_count}회 > #{level[:max_count]}회" if exceeded.include?("COUNT")
         parts << "금액 #{won(projected_amount)} > #{won(level[:max_amount])}" if exceeded.include?("AMOUNT")
-        "이번 계약을 더하면 #{level[:label]} 한도를 넘습니다 — #{parts.join(', ')}. #{count_part}."
+        caveat = exceeded == [ "AMOUNT" ] ? " #{AMOUNT_BASIS_CAVEAT}" : ""
+        "이번 계약을 더하면 #{level[:label]} 한도를 넘습니다 — #{parts.join(', ')}. #{count_part}.#{caveat}"
       end
     end
 
@@ -213,7 +216,8 @@ module ContractDecision
         [ "계약대장에서 같은 회계연도·같은 기관 단위의 이 업체 1인 견적 수의계약 건수와 금액 합계를 확인하세요." ]
       when "EXCEEDS_LIMIT"
         [ "이 업체와 1인 견적으로 계약하려면 계약심의위원회 심의로 예외를 허용받아야 합니다.",
-          "심의 없이 진행하려면 2인 이상 견적(지정정보처리장치)으로 바꾸세요." ]
+          "심의를 거치지 않으면 이 업체와는 금액기준 1인 견적(시행령 제30조제1항제2호)으로 계약할 수 없고, 같은 조 본문의 2인 이상 견적이 원칙입니다.",
+          "같은 업체와 2인 이상 견적으로 맺은 계약을 이 누계에 넣는지는 예규에 적혀 있지 않습니다 — 소속 기관 계약 부서 기준을 확인하세요." ]
       else
         [ "누계 근거(계약대장 조회 결과)를 계약서류에 남기세요." ]
       end
