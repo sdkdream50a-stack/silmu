@@ -46,4 +46,21 @@ class NaverLoginButtonTest < ActionDispatch::IntegrationTest
   test "OmniAuth 인증 시작은 GET 을 받지 않는다 (버튼이 POST 여야 하는 이유)" do
     assert_not_includes OmniAuth.config.allowed_request_methods.map(&:to_s), "get"
   end
+
+  # 버튼 POST 는 네이버 인증 주소로 302 된다. 브라우저는 폼 제출 뒤 넘어가는 주소에도 CSP form-action 을 적용하므로
+  # 'self' 만 허용하면 크롬이 제출을 막는다(2026-12-08 운영: 버튼을 눌러도 반응 없음, 콘솔에 form-action 위반).
+  test "CSP form-action 은 자기 주소와 네이버 인증 주소만 허용한다" do
+    get "/users/sign_in"
+    csp = response.headers["Content-Security-Policy"]
+    assert csp, "CSP 헤더가 있어야 한다"
+
+    directive = csp.split(";").map(&:strip).find { |d| d.start_with?("form-action ") }
+    assert directive, "form-action 지시어가 있어야 한다"
+    sources = directive.split.drop(1)
+    naver = URI(OmniAuth::Strategies::Naver.default_options.client_options.authorize_url)
+
+    assert_includes sources, "'self'"
+    assert_includes sources, "#{naver.scheme}://#{naver.host}"
+    assert_equal 2, sources.size, "필요한 주소만 허용한다: #{sources.inspect}"
+  end
 end
