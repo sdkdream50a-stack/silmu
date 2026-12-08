@@ -90,7 +90,10 @@ Rails.application.configure do
 
     policy.frame_ancestors :none
     policy.base_uri :self    # <base> 주입을 통한 relative URL 탈취 방지
-    policy.form_action :self # 폼 제출지 self 고정
+    # 폼 제출지: 자기 주소 + 네이버 인증 주소만.
+    # 네이버 로그인 버튼은 POST /users/auth/naver → 네이버 인증 주소로 302 되고, 브라우저는 이 넘어가는 주소에도
+    # form-action 을 적용한다. 'self' 만 두면 크롬이 제출을 막는다 (test/integration/naver_login_button_test.rb).
+    policy.form_action :self, "https://nid.naver.com"
   end
 
   # CSP 강제 적용 모드 (enforce)
