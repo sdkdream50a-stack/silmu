@@ -58,6 +58,9 @@ class NontoolLegalContentFixesTest < ActiveSupport::TestCase
     [ g.summary, g.description, g.sections.to_json ].join
   end
 
+  # 2026-09-28 마이그레이션 단독 결과를 본다. «누계 금액 한도가 없습니다»·«[참고 · 시행 전]»·«제372호» 는
+  # 예규 제395호(2026. 11. 6. 시행) 1인 견적 체결제한 반영으로 2026-12-08 마이그레이션이 다시 바꾼다
+  # (test/services/private_contract_single_quote_cumulative_limit_content_test.rb).
   test "P0: 수의계약 한도액 가이드에서 없는 «연간 누계 한도» 가 사라지고 건별 한도 원문이 들어간다" do
     migrate
     text = guide_text
@@ -125,8 +128,10 @@ class NontoolLegalContentFixesTest < ActiveSupport::TestCase
     Guide.where(slug: "private-contract-limit-guide").delete_all
     capture_io { load Rails.root.join("db/seeds/guides.rb") }
     g = Guide.find_by!(slug: "private-contract-limit-guide")
-    assert_equal GUIDE_NEW["sections"], g.sections
-    assert_equal GUIDE_NEW["summary"], g.summary
+    # seed 는 2026-12-08 정정(예규 제395호)까지 담는다 — 값 동일성은 그 회귀 시험이 본다. 여기서는 옛 결함 문구 부재만.
+    seed_text = [ g.summary, g.description, g.sections.to_json ].join
+    [ "연간 수의계약 누계 5천만원", "연간 수의계약 누계 2억원", "상위 결재권자의 승인" ].each { |s| assert_not_includes seed_text, s }
+    assert_includes seed_text, "제25조제1항제5호나목"
 
     Topic.where(slug: "leave-of-absence").delete_all
     capture_io { load Rails.root.join("db/seeds/topics/leave_of_absence.rb") }
@@ -139,7 +144,9 @@ class NontoolLegalContentFixesTest < ActiveSupport::TestCase
     assert_not_includes Rails.root.join("db/seeds/topic_quick_stats_backfill_2026_06_03_batch2.rb").read, "국가공무원법 제72조 · 봉급"
   end
 
-  # 동일 업체 «연간 수의계약 누적 한도»는 현행 법령에 없다(2026-09-28 원문 대조) — 시험 해설·뉴스레터에도 남기지 않는다.
+  # 동일 업체 «연간 수의계약 누적 한도»는 법령에 없다(2026-09-28 원문 대조). 2026. 11. 6.부터 예규 제395호가 정한 것은
+  # 1인 견적 수의계약(시행령 제30조제1항제2호)의 동일 회계연도·동일 업체 건수·금액 체결제한뿐이므로,
+  # 모든 수의계약에 걸리는 일반 연간 한도를 전제하는 문구는 시험 해설·뉴스레터에도 남기지 않는다.
   test "시험 문제·뉴스레터 체크포인트에 없는 «연간 수의계약 누적 한도»를 전제하지 않는다" do
     %w[app/models/exam_questions.rb config/newsletter_checkpoints.yml].each do |path|
       src = Rails.root.join(path).read

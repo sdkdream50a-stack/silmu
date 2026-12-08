@@ -21,7 +21,10 @@ class ContractMethodsController < ApplicationController
       agency_scope: params[:agency_scope],
       counterparty_type: params[:counterparty_type],
       special_field: params[:special_field],
-      vulnerable_ratio_met: params[:vulnerable_ratio_met]
+      vulnerable_ratio_met: params[:vulnerable_ratio_met],
+      local_level: params[:local_level],
+      prior_count: params[:prior_count],
+      prior_amount: params[:prior_amount]
     )
 
     render json: result

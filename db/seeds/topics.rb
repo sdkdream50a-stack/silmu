@@ -1086,7 +1086,7 @@ Topic.find_or_create_by!(slug: 'private-contract-justification') do |t|
   DECREE
 
   t.rule_content = <<~RULE
-## 입찰 및 계약집행기준 (예규 제332호)
+## 수의계약 사유서 실무 정리 (「지방자치단체 입찰 및 계약 집행기준」 예규 제395호 참고)
 
 ### 수의계약 사유서 필수 기재 항목
 
@@ -1101,7 +1101,7 @@ Topic.find_or_create_by!(slug: 'private-contract-justification') do |t|
 #### 2. 법령 근거 (필수)
 - 지방계약법 제9조 제1항 단서
 - 지방계약법 시행령 제25조 제1항 제○호
-- 입찰 및 계약집행기준 제○조
+- 「지방자치단체 입찰 및 계약 집행기준」 제○장 제○절 (해당하는 경우)
 
 <div style="background:#dbeafe; padding:12px; border-radius:8px; margin-top:12px;">
 ✅ **올바른 예시**

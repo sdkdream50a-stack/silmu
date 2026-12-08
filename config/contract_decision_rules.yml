@@ -54,6 +54,13 @@ sources:
     effective_from: "2026-07-01"
     verified_at: "2026-09-06"
     url: "https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=287365"
+  LOCAL_CONTRACT_GUIDELINE:
+    title: "지방자치단체 입찰 및 계약 집행기준"
+    short: "행정안전부 예규 제395호"
+    doc_type: ADMINISTRATIVE_RULE
+    effective_from: "2026-11-06"
+    verified_at: "2026-12-08"
+    url: "https://www.law.go.kr/LSW/admRulInfoP.do?admRulSeq=2100000287646"
 
 # ── 적용 기관 범위 ──────────────────────────────────────────────
 # 이 규칙집은 지방계약법 체계만 적재돼 있다. 국가기관·공공기관·사립학교는
@@ -435,6 +442,76 @@ quotation_rules:
     source_locator: "제33조제2호"
     quote: "추정가격이 200만원 미만인 물품의 제조ㆍ구매ㆍ임차 및 용역 계약을 체결하는 경우"
     note: "공사는 이 조에 열거되어 있지 않다."
+
+# ── 1인 견적 수의계약 체결제한 (동일 회계연도 · 동일 계약상대자 누계) ─────────
+# 행정안전부 예규 제395호 제5장 제3절 2. 다. — 2026-11-06 시행.
+# 시행령 제30조제1항제2호(금액기준 1인 견적)에만 걸린다. 금액 외 사유(제1호)의 1인 견적이나
+# 2인 이상 견적 수의계약으로 넓히지 않는다.
+# 이 도구는 기관의 계약대장을 모른다. 누계를 입력받지 않으면 1인 견적을 확정하지 않는다.
+single_quote_cumulative_limit:
+  rule_id: G5-3-2-다
+  title: "1인 견적서 제출 가능 수의계약의 체결제한 (동일 회계연도 · 동일 계약상대자)"
+  agency_scope: [LOCAL_GOVERNMENT]
+  contract_types: [goods, service, construction_general, construction_special, construction_etc]
+  condition: "지방자치단체가 시행령 제30조제1항제2호에 따른 수의계약을 체결하려는 경우"
+  outcome: CUMULATIVE_LIMIT_APPLIES
+  effective_from: "2026-11-06"
+  verified_at: "2026-12-08"
+  authority_source: LOCAL_CONTRACT_GUIDELINE
+  source_locator: "제5장 제3절 2. 다. 1)"
+  quote: "「지방계약법 시행령」 제30조제1항제2호에 따른 수의계약을 지방자치단체에서 체결하려는 경우 동일 회계연도 내 동일 계약상대자와의 계약 체결은 아래와 같이 건수와 금액을 제한한다."
+  # 이 제한이 걸리는 견적 예외 = 시행령 제30조제1항제2호 본문·가목·나목
+  applies_to_quotation_rules: [D30-1-2-본문, D30-1-2-가, D30-1-2-나]
+  # 한도는 "이하"다 — 이번 계약을 더한 누계가 한도와 같으면 한도 안이다.
+  levels:
+    SIGUNGU:
+      label: "시·군·구, 세종·제주"
+      max_count: 5
+      max_amount: 200000000
+    SIDO:
+      label: "시·도 (세종·제주 제외)"
+      max_count: 7
+      max_amount: 300000000
+  levels_locator: "제5장 제3절 2. 다. 1) 가)·나)"
+  levels_quote: "가) 제한건수: (시‧군‧구, 세종‧제주) 5회 이하, (시‧도, 세종‧제주 제외) 7회 이하 나) 제한금액: (시‧군‧구, 세종‧제주) 2억 이하, (시‧도, 세종‧제주 제외) 3억 이하"
+  exclusions:
+    - ground_id: G5-3-2-다-R33
+      label: "「지방계약법 시행규칙」 제33조에 해당하는 경우 — 전기·가스·수도 등 공급계약, 추정가격 200만원 미만 물품 제조·구매·임차 및 용역, 200만원 미만 물품 신용카드 구매, 국가·다른 지방자치단체와의 수의계약"
+      authority_source: LOCAL_CONTRACT_GUIDELINE
+      source_locator: "제5장 제3절 2. 다. 1) 단서"
+      # 금액만으로 가려지는 것은 시행규칙 제33조제2호(200만원 미만 물품·용역)뿐이다.
+      matched_label: "추정가격 200만원 미만 물품 제조·구매·임차 및 용역 (「지방계약법 시행규칙」 제33조)"
+      contract_types: [goods, service]
+      max_amount_exclusive: 2000000
+    - ground_id: G5-3-2-다-CONSTRUCTION
+      label: "추정가격 200만원 미만인 공사 계약"
+      authority_source: LOCAL_CONTRACT_GUIDELINE
+      source_locator: "제5장 제3절 2. 다. 1) 단서"
+      contract_types: [construction_general, construction_special, construction_etc]
+      max_amount_exclusive: 2000000
+  counting:
+    authority_source: LOCAL_CONTRACT_GUIDELINE
+    source_locator: "제5장 제3절 2. 다. 2)"
+    quote: "지방자치단체의 본청, 소속 행정기관, 하부 행정기관, 의회사무기구 별로 각각 구분 적용하되, 계약분야(공사‧물품‧용역 등)는 구분하지 않고 적용하며, 추정가격 500만원 미만의 계약 건은 제한건수에 산입하지 않되, 제한금액에는 산입하여 누계 관리한다."
+    # 이 금액 미만이면 건수에는 넣지 않고 금액에만 넣는다.
+    count_exempt_below: 5000000
+  exception_review:
+    authority_source: LOCAL_CONTRACT_GUIDELINE
+    source_locator: "제5장 제3절 2. 다. 3)·4)"
+    quote: "\"1)\"에 대한 예외를 허용하고자 할 경우 「지방계약법」 제32조에 따른 계약심의위원회의 심의를 거쳐야 한다."
+  education_delegation:
+    agency_scope: [EDUCATION_OFFICE, PUBLIC_SCHOOL]
+    authority_source: LOCAL_CONTRACT_GUIDELINE
+    source_locator: "제5장 제3절 2. 다. 6)"
+    quote: "법 제3조에 따라 지방계약법을 적용하는 교육행정기관(교육청, 공립학교 등)의 경우 지방계약의 공정성‧합리성을 저해하지 않는 범위 내에서 교육부 장관이 정하여 관리한다."
+  transition:
+    authority_source: LOCAL_CONTRACT_GUIDELINE
+    source_locator: "부칙 제2항"
+    quote: "이 예규는 시행일 이후 최초 입찰공고 및 수의계약 안내 공고분부터 적용한다."
+  # 원문에 없는 것 — 숫자를 만들지 않고 "확인 필요"로 남긴다.
+  unspecified:
+    - "제한금액 누계를 추정가격으로 셀지 계약금액(부가가치세 포함)으로 셀지 예규에 적혀 있지 않습니다. 기관의 계약 부서 기준을 확인하세요."
+    - "시행일(2026-11-06) 전에 맺은 같은 회계연도 계약을 누계에 넣는지 예규에 적혀 있지 않습니다."
 
 # ── 분할발주 ───────────────────────────────────────────────────
 # 공사와 물품·용역의 법적 구조가 **다르다.** 하나의 규칙으로 합치지 않는다.

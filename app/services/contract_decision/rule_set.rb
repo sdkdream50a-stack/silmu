@@ -43,6 +43,7 @@ module ContractDecision
     def non_amount_grounds = raw["non_amount_grounds"]
     def quotation_rules    = raw["quotation_rules"]
     def split_procurement  = raw["split_procurement"]
+    def single_quote_cumulative_limit = raw["single_quote_cumulative_limit"]
 
     # `def source(key) = h[k] or raise(...)` 로 쓰면 `or` 가 def 전체에 걸려
     # raise 가 영원히 실행되지 않는다. 검사처럼 보이지만 아무것도 막지 않는다.
@@ -101,6 +102,8 @@ module ContractDecision
         source(frag["authority_source"])
       end
 
+      validate_cumulative_limit!
+
       self
     end
 
@@ -116,7 +119,49 @@ module ContractDecision
         [ split_procurement.dig("construction", "prohibition"),
           split_procurement.dig("construction", "avoidance_override"),
           split_procurement["goods_service"],
-          split_procurement["split_private_contract_permission"] ]
+          split_procurement["split_private_contract_permission"] ] +
+        [ single_quote_cumulative_limit ]
+    end
+
+    # 1인 견적 누계 한도(예규 제5장 제3절 2. 다.). 한도 숫자와 대상 견적 예외가 어긋나면
+    # 조용히 "한도 안"으로 판정할 수 있으므로 로딩 단계에서 막는다.
+    def validate_cumulative_limit!
+      cfg = single_quote_cumulative_limit
+      raise InvalidRuleError, "single_quote_cumulative_limit 없음" unless cfg.is_a?(Hash)
+
+      id = cfg["rule_id"]
+
+      cfg["levels"].presence or raise InvalidRuleError, "rule #{id} — levels 없음"
+      cfg["levels"].each do |key, lv|
+        %w[max_count max_amount].each do |f|
+          next if lv[f].is_a?(Integer) && lv[f].positive?
+
+          raise InvalidRuleError, "rule #{id} — levels.#{key}.#{f} 는 양의 정수여야 합니다"
+        end
+      end
+
+      exempt = cfg.dig("counting", "count_exempt_below")
+      raise InvalidRuleError, "rule #{id} — counting.count_exempt_below 는 양의 정수여야 합니다" unless exempt.is_a?(Integer) && exempt.positive?
+
+      amount_rules = quotation_rules["single_quote_exceptions"].select { |r| r["trigger"] == "AMOUNT" }.map { |r| r["rule_id"] }
+      targets = Array(cfg["applies_to_quotation_rules"])
+      raise InvalidRuleError, "rule #{id} — applies_to_quotation_rules 없음" if targets.empty?
+      (targets - amount_rules).each do |rid|
+        raise InvalidRuleError, "rule #{id} — 금액기준 1인 견적 예외가 아닌 rule: #{rid}"
+      end
+
+      Array(cfg["exclusions"]).each do |ex|
+        Array(ex["contract_types"]).each do |t|
+          next if contract_types.key?(t.to_s)
+
+          raise UnknownContractTypeError, "rule #{ex['ground_id']} — 알 수 없는 contract_type: #{t}"
+        end
+      end
+      Array(cfg.dig("education_delegation", "agency_scope")).each do |a|
+        next if agency_scopes.key?(a.to_s)
+
+        raise InvalidRuleError, "rule #{id} — 알 수 없는 agency_scope: #{a}"
+      end
     end
 
     # 의무·분리사유는 판정 결과에 조문으로 표시되지만 rule 스키마(outcome 등)를 갖지 않는다.
@@ -125,7 +170,9 @@ module ContractDecision
       [ split_procurement.dig("construction", "planning_duty"),
         split_procurement.dig("construction", "reporting_duty"),
         raw["disclosure_duty"] ] +
-        split_procurement.dig("construction", "lawful_separation_grounds")
+        split_procurement.dig("construction", "lawful_separation_grounds") +
+        Array(single_quote_cumulative_limit["exclusions"]) +
+        single_quote_cumulative_limit.values_at("counting", "exception_review", "education_delegation", "transition").map { |f| f || {} }
     end
   end
 end

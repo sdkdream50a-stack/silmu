@@ -49,7 +49,8 @@ class ContractMethodService
     # "일반 업체는 2천만원 초과 시 경쟁입찰 대상"이라고 적히는 모순이 실제로 있었다.
     def determine(contract_type:, estimated_price:, special_enterprise: nil,
                   agency_scope: nil, counterparty_type: nil,
-                  special_field: false, vulnerable_ratio_met: nil)
+                  special_field: false, vulnerable_ratio_met: nil,
+                  local_level: nil, prior_count: nil, prior_amount: nil)
       return invalid_result("계약 유형을 선택해주세요.") if contract_type.blank?
       type_sym = contract_type.to_sym
       return invalid_result("유효하지 않은 계약 유형입니다.") unless CONTRACT_THRESHOLDS[type_sym]
@@ -88,7 +89,8 @@ class ContractMethodService
         estimated_price: price,
         counterparty_type: counterparty_type.presence || legacy_counterparty(special_enterprise),
         special_field: special_field,
-        vulnerable_ratio_met: vulnerable_ratio_met
+        vulnerable_ratio_met: vulnerable_ratio_met,
+        local_level: local_level, prior_count: prior_count, prior_amount: prior_amount
       ).to_h
 
       # 판정이 경쟁입찰인데 금액 구간표가 수의계약 구간이면(예: 일반 업체 물품 3천만원)
@@ -130,7 +132,7 @@ class ContractMethodService
         special_enterprise: special_info,
         lowest_bid_rate: conclusive ? calculate_lowest_bid_rate(type_sym, price, display[:method]) : nil,
         related_laws: RELATED_LAWS,
-        warnings: conclusive ? generate_warnings(type_sym, price, display[:method]) : [ UNDETERMINED_WARNING ],
+        warnings: conclusive ? cumulative_limit_warnings(decision) + generate_warnings(type_sym, price, display[:method]) : [ UNDETERMINED_WARNING ],
         tips: conclusive ? generate_tips(type_sym, price, display[:method]) : []
       }
     end
@@ -216,11 +218,38 @@ class ContractMethodService
       docs = Array(documents)
       case decision.dig(:quotation, :requirement)
       when "SINGLE_ALLOWED"
-        docs.map { |d| d == "견적서(2인이상)" ? "견적서(1인 견적 가능)" : d } - [ "견적비교표" ]
+        # 동일업체 누계를 확인하지 않았으면 1인 견적을 확정 서류로 적지 않는다(예규 제395호 제5장 제3절 2. 다.).
+        if %w[UNVERIFIED DELEGATED_TO_EDUCATION].include?(decision.dig(:cumulative_limit, :status))
+          docs.map { |d| [ "견적서", "견적서(2인이상)" ].include?(d) ? SINGLE_QUOTE_PENDING_DOC : d } - [ "견적비교표" ]
+        else
+          docs.map { |d| d == "견적서(2인이상)" ? "견적서(1인 견적 가능)" : d } - [ "견적비교표" ]
+        end
       when "TWO_OR_MORE"
         docs.map { |d| d == "견적서" ? "견적서(2인이상)" : d }
       else
         docs
+      end
+    end
+
+    SINGLE_QUOTE_PENDING_DOC = "견적서(1인 견적은 동일업체 누계 확인 후)"
+
+    # 1인 견적 동일업체 누계 결과를 경고로 올린다. 결론이 없거나(미확인) 한도를 넘으면 사용자가 먼저 봐야 한다.
+    def cumulative_limit_warnings(decision)
+      limit = decision[:cumulative_limit]
+      return [] unless limit
+
+      case limit[:status]
+      when "EXCEEDS_LIMIT"
+        [ { level: "warning", title: "동일업체 1인 견적 수의계약 누계 한도 초과",
+            message: "이번 계약을 더하면 같은 업체와의 1인 견적 수의계약 누계 한도를 넘습니다. 계약심의위원회 심의로 예외를 허용받지 않았다면 2인 이상 견적으로 진행하세요.", link: nil } ]
+      when "UNVERIFIED"
+        [ { level: "warning", title: "동일업체 1인 견적 누계 확인 필요",
+            message: "같은 회계연도·같은 기관 단위에서 이 업체와 이미 맺은 1인 견적 수의계약 건수·금액을 확인하기 전에는 1인 견적을 확정하지 마세요.", link: nil } ]
+      when "DELEGATED_TO_EDUCATION"
+        [ { level: "warning", title: "교육청·학교 1인 견적 체결제한 기준 확인 필요",
+            message: "교육청·공립학교의 동일업체 1인 견적 체결제한은 교육부 장관이 정합니다. 지방자치단체 한도를 그대로 쓰지 말고 교육부·관할 교육청 기준을 확인하세요.", link: nil } ]
+      else
+        []
       end
     end
 
@@ -363,7 +392,8 @@ class ContractMethodService
         tips << "수의계약 체결 전 배제사유 확인: 체결제한확인서를 징구하고 G2B에서 부정당업자 제재현황을 조회하세요."
         tips << "견적서 접수 시 유효기간과 인감(직인) 날인 여부를 반드시 확인하세요."
         tips << "수의계약 시에도 2개 이상의 견적을 받아 비교하면 예산 절감 효과가 있습니다."
-        tips << "특정 업체와 연속 3회 이상 수의계약 시 청렴성 문제가 제기될 수 있으니 주의하세요."
+        # 근거 없던 «연속 3회» 안내를 원문 기준으로 바꿨다 — 행정안전부 예규 제395호 제5장 제3절 2. 다.(2026.11.6 시행).
+        tips << "지방자치단체의 1인 견적 수의계약은 같은 회계연도에 같은 업체와 맺는 건수·금액에 한도가 있습니다(행정안전부 예규 제395호 제5장 제3절 2. 다., 2026.11.6 시행). 교육청·공립학교는 교육부 장관이 정하는 기준을 따릅니다."
         if price <= 20_000_000
           tips << "추정가격 2천만원 이하 수의계약은 예정가격 작성을 생략할 수 있습니다. (시행령 제9조)"
         end
